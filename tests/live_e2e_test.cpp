@@ -257,7 +257,7 @@ int main() {
                                  std::to_string(kRegPort), "127.0.0.1", std::to_string(kBrokerPort),
                                  "./web", "2", "32"}));
     WaitPortReady(kGwPort);
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
 
     // TEST 1: HTTP UI, Health & Prometheus Metrics
     std::cout << "[TEST 1] HTTP health, rooms API & PulseNet Prometheus /metrics...\n";
