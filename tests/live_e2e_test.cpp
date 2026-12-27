@@ -21,6 +21,14 @@
 #include "rpc/server/servers.hpp"
 #include "ws_http.hpp"
 
+#define CHECK(cond)                                                                              \
+    do {                                                                                         \
+        if (!(cond)) {                                                                           \
+            std::cerr << "CHECK FAILED at " << __FILE__ << ":" << __LINE__ << ": " #cond "\n";  \
+            std::exit(1);                                                                        \
+        }                                                                                        \
+    } while (0)
+
 using namespace pulselive;
 
 namespace {
@@ -262,36 +270,36 @@ int main() {
     // TEST 1: HTTP UI, Health & Prometheus Metrics
     std::cout << "[TEST 1] HTTP health, rooms API & PulseNet Prometheus /metrics...\n";
     std::string health = HttpGet(kGwPort, "/health");
-    assert(health.find("200 OK") != std::string::npos);
-    assert(health.find("PulseNet") != std::string::npos);
+    CHECK(health.find("200 OK") != std::string::npos);
+    CHECK(health.find("PulseNet") != std::string::npos);
 
     std::string rooms = HttpGet(kGwPort, "/api/rooms");
-    assert(rooms.find("1001") != std::string::npos);
-    assert(rooms.find("1002") != std::string::npos);
+    CHECK(rooms.find("1001") != std::string::npos);
+    CHECK(rooms.find("1002") != std::string::npos);
 
     std::string metrics = HttpGet(kGwPort, "/metrics");
-    assert(metrics.find("pulselive_net_active_connections") != std::string::npos);
-    assert(metrics.find("pulselive_ws_online") != std::string::npos);
+    CHECK(metrics.find("pulselive_net_active_connections") != std::string::npos);
+    CHECK(metrics.find("pulselive_ws_online") != std::string::npos);
     std::cout << "  PASSED\n";
 
     // TEST 2: RFC 6455 WebSocket Handshake + Cross-Client Broadcast + Banned-Word Filter
     std::cout << "[TEST 2] WebSocket RFC 6455 handshake, fan-out broadcast & banned-word filter...\n";
     WsClient c1, c2;
-    assert(c1.Connect(kGwPort, "1001", "Alice"));
-    assert(c2.Connect(kGwPort, "1001", "Bob"));
-    assert(c1.WaitForSubstring("\"type\":\"welcome\""));
-    assert(c2.WaitForSubstring("\"type\":\"welcome\""));
+    CHECK(c1.Connect(kGwPort, "1001", "Alice"));
+    CHECK(c2.Connect(kGwPort, "1001", "Bob"));
+    CHECK(c1.WaitForSubstring("\"type\":\"welcome\""));
+    CHECK(c2.WaitForSubstring("\"type\":\"welcome\""));
 
-    assert(c1.SendText("{\"type\":\"danmaku\",\"text\":\"hello pulselive 外挂\",\"color\":\"#38bdf8\"}"));
+    CHECK(c1.SendText("{\"type\":\"danmaku\",\"text\":\"hello pulselive 外挂\",\"color\":\"#38bdf8\"}"));
     std::string got;
-    assert(c2.WaitForSubstring("hello pulselive ***", &got));
-    assert(got.find("外挂") == std::string::npos);
+    CHECK(c2.WaitForSubstring("hello pulselive ***", &got));
+    CHECK(got.find("外挂") == std::string::npos);
     std::cout << "  PASSED\n";
 
     // TEST 3: High-Priority Gift Event
     std::cout << "[TEST 3] High-priority gift broadcast...\n";
-    assert(c1.SendText("{\"type\":\"gift\",\"gift\":\"SuperRocket\",\"count\":2}"));
-    assert(c2.WaitForSubstring("SuperRocket"));
+    CHECK(c1.SendText("{\"type\":\"gift\",\"gift\":\"SuperRocket\",\"count\":2}"));
+    CHECK(c2.WaitForSubstring("SuperRocket"));
     std::cout << "  PASSED\n";
 
     // TEST 4: PulseConfig Hot-Push Mute All
@@ -299,15 +307,15 @@ int main() {
     {
         rpc::client::RpcClient cfg_cli(true, "127.0.0.1", kRegPort);
         Json::Value rsp;
-        assert(cfg_cli.callTyped("ConfigSet", rsp, std::string("live.mute_all"), std::string("true")));
+        CHECK(cfg_cli.callTyped("ConfigSet", rsp, std::string("live.mute_all"), std::string("true"), static_cast<int64_t>(-1)));
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    assert(c1.SendText("{\"type\":\"danmaku\",\"text\":\"should be blocked\"}"));
-    assert(c1.WaitForSubstring("MUTED"));
+    CHECK(c1.SendText("{\"type\":\"danmaku\",\"text\":\"should be blocked\"}"));
+    CHECK(c1.WaitForSubstring("MUTED"));
     {
         rpc::client::RpcClient cfg_cli(true, "127.0.0.1", kRegPort);
         Json::Value rsp;
-        assert(cfg_cli.callTyped("ConfigSet", rsp, std::string("live.mute_all"), std::string("false")));
+        CHECK(cfg_cli.callTyped("ConfigSet", rsp, std::string("live.mute_all"), std::string("false"), static_cast<int64_t>(-1)));
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(250));
     std::cout << "  PASSED\n";
@@ -318,33 +326,33 @@ int main() {
     waitpid(room1, nullptr, 0);
     std::this_thread::sleep_for(std::chrono::milliseconds(250));
 
-    assert(c1.SendText("{\"type\":\"danmaku\",\"text\":\"after_failover_ok\"}"));
-    assert(c2.WaitForSubstring("after_failover_ok"));
+    CHECK(c1.SendText("{\"type\":\"danmaku\",\"text\":\"after_failover_ok\"}"));
+    CHECK(c2.WaitForSubstring("after_failover_ok"));
     std::cout << "  PASSED\n";
 
     // TEST 6: Server-Side Single-Uplink Binary Media Relay + Late-Joiner Init Segment Cache
     std::cout << "[TEST 6] Server-side single-uplink binary media relay + late-joiner init cache...\n";
     WsClient admin;
-    assert(admin.Connect(kGwPort, "1001", "Anchor", "&role=admin&key=pulsenet2026"));
-    assert(admin.WaitForSubstring("\"is_admin\":true"));
-    assert(admin.SendText("{\"type\":\"stream_start\",\"mime\":\"video/webm; codecs=\\\"vp8,opus\\\"\"}"));
-    assert(c2.WaitForSubstring("stream_started"));
+    CHECK(admin.Connect(kGwPort, "1001", "Anchor", "&role=admin&key=pulsenet2026"));
+    CHECK(admin.WaitForSubstring("\"is_admin\":true"));
+    CHECK(admin.SendText("{\"type\":\"stream_start\",\"mime\":\"video/webm; codecs=\\\"vp8,opus\\\"\"}"));
+    CHECK(c2.WaitForSubstring("stream_started"));
 
     const std::string init_chunk = "EBML_INIT_HEADER_BYTES_0123456789";
     const std::string live_chunk = "LIVE_MEDIA_FRAME_BYTES_9876543210";
-    assert(admin.SendBinary(init_chunk));
+    CHECK(admin.SendBinary(init_chunk));
     std::string got_bin;
-    assert(c2.RecvBinary(got_bin) && got_bin == init_chunk);
+    CHECK(c2.RecvBinary(got_bin) && got_bin == init_chunk);
 
     // Late joiner should automatically receive cached init_segment!
     WsClient late_viewer;
-    assert(late_viewer.Connect(kGwPort, "1001", "LateViewer"));
+    CHECK(late_viewer.Connect(kGwPort, "1001", "LateViewer"));
     std::string late_init;
-    assert(late_viewer.RecvBinary(late_init) && late_init == init_chunk);
+    CHECK(late_viewer.RecvBinary(late_init) && late_init == init_chunk);
 
-    assert(admin.SendBinary(live_chunk));
+    CHECK(admin.SendBinary(live_chunk));
     std::string late_live;
-    assert(late_viewer.RecvBinary(late_live) && late_live == live_chunk);
+    CHECK(late_viewer.RecvBinary(late_live) && late_live == live_chunk);
     late_viewer.Close();
     admin.Close();
     std::cout << "  PASSED\n";
