@@ -1,0 +1,27 @@
+name: PulseLive CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y libjsoncpp-dev pkg-config
+
+      - name: Configure CMake (Release, FetchContent PulseRPC + PulseNet)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build PulseLive Gateway, RoomService, E2E Test & Benchmark
+        run: cmake --build build --target room_service live_gateway live_e2e_test bench_pulselive -j
+
+      - name: Run PulseLive 6-Suite Distributed E2E Tests
+        run: ./build/live_e2e_test

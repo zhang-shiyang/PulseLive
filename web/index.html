@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseLive — 在线直播间</title>
+  <style>
+    :root {
+      --bg: #0b0d13;
+      --nav-bg: rgba(17, 20, 29, 0.92);
+      --surface: #141824;
+      --surface-2: #1c2130;
+      --surface-hover: #252b3d;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --text: #f1f5f9;
+      --text-2: #94a3b8;
+      --text-3: #64748b;
+      --brand: #38bdf8;
+      --brand-2: #818cf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #f43f5e;
+      --shadow: rgba(0, 0, 0, 0.45);
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    html[data-theme="light"] {
+      --bg: #f1f5f9;
+      --nav-bg: rgba(255, 255, 255, 0.94);
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --surface-hover: #e2e8f0;
+      --border: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(15, 23, 42, 0.16);
+      --text: #0f172a;
+      --text-2: #475569;
+      --text-3: #64748b;
+      --brand: #0284c7;
+      --brand-2: #4f46e5;
+      --green: #16a34a;
+      --amber: #d97706;
+      --red: #e11d48;
+      --shadow: rgba(15, 23, 42, 0.10);
+    }
+    html[data-theme="sepia"] {
+      --bg: #efe8d8;
+      --nav-bg: rgba(250, 245, 235, 0.94);
+      --surface: #fbf8f1;
+      --surface-2: #f0e8d7;
+      --surface-hover: #e5dac3;
+      --border: rgba(92, 72, 46, 0.13);
+      --border-strong: rgba(92, 72, 46, 0.24);
+      --text: #342b22;
+      --text-2: #625444;
+      --text-3: #857562;
+      --brand: #c26a0a;
+      --brand-2: #b45309;
+      --green: #15803d;
+      --amber: #b45309;
+      --red: #be123c;
+      --shadow: rgba(74, 56, 32, 0.12);
+    }
+    html[data-theme="ocean"] {
+      --bg: #07101f;
+      --nav-bg: rgba(13, 24, 44, 0.94);
+      --surface: #0e1a30;
+      --surface-2: #152542;
+      --surface-hover: #1d3257;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.24);
+      --text: #e2e8f0;
+      --text-2: #94a3b8;
+      --text-3: #64748b;
+      --brand: #38bdf8;
+      --brand-2: #2dd4bf;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #fb7185;
+      --shadow: rgba(2, 6, 23, 0.6);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; background: var(--bg); color: var(--text);
+      font-family: var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    .app { display: flex; flex-direction: column; height: 100vh; }
+
+    /* Clean Entertainment Navbar */
+    .navbar {
+      height: 54px; flex-shrink: 0; background: var(--nav-bg); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border); padding: 0 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .nav-left { display: flex; align-items: center; gap: 18px; min-width: 0; }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; letter-spacing: -0.02em; }
+    .brand-logo {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      display: grid; place-items: center; color: #fff; font-size: 14px;
+    }
+    .room-tabs { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
+    .room-tab {
+      padding: 6px 13px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text-2); font-size: 12.5px; font-weight: 600;
+      cursor: pointer; transition: all .15s; white-space: nowrap;
+    }
+    .room-tab:hover { background: var(--surface-hover); color: var(--text); }
+    .room-tab.active { background: var(--brand); color: #fff; border-color: transparent; }
+
+    .nav-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .theme-switcher {
+      display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+      border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .theme-btn {
+      display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px;
+      border: none; border-radius: 999px; background: transparent; color: var(--text-2);
+      font-size: 11.5px; cursor: pointer; transition: all .15s;
+    }
+    .theme-btn:hover { color: var(--text); background: var(--surface-hover); }
+    .theme-btn.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px var(--shadow); }
+    .swatch { width: 8px; height: 8px; border-radius: 50%; border: 1px solid rgba(128,128,128,0.4); }
+
+    .studio-link {
+      padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text-2); font-size: 12px; font-weight: 600;
+      transition: all .15s;
+    }
+    .studio-link:hover { color: var(--text); border-color: var(--brand); }
+
+    /* Main Immersive Layout */
+    .main {
+      flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 14px; padding: 14px 18px;
+    }
+
+    .stage-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+
+    .room-bar {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .anchor-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      display: grid; place-items: center; font-size: 18px; color: #fff; font-weight: 800;
+    }
+    .room-title { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .live-pill {
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: rgba(148, 163, 184, 0.16); color: var(--text-2);
+    }
+    .live-pill.on { background: rgba(244, 63, 94, 0.18); color: var(--red); }
+    .room-meta { font-size: 12.5px; color: var(--text-2); margin-top: 3px; display: flex; gap: 12px; }
+
+    .viewer-tools { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-size: 12.5px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: all .15s;
+    }
+    .btn:hover { background: var(--surface-hover); border-color: var(--brand); }
+    .btn.primary { background: var(--brand); color: #fff; border-color: transparent; }
+    .btn.primary:hover { filter: brightness(1.08); }
+
+    /* Immersive Video Stage */
+    .video-stage {
+      flex: 1; min-height: 280px; position: relative; border-radius: 16px; overflow: hidden;
+      background: #06080f; border: 1px solid var(--border-strong); box-shadow: 0 18px 44px var(--shadow);
+    }
+    #stageVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; background: #000; }
+    .standby-screen {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 30% 25%, rgba(56,189,248,0.16), transparent 55%),
+                  radial-gradient(circle at 75% 75%, rgba(129,140,248,0.16), transparent 55%),
+                  #090d18;
+      color: #e2e8f0; text-align: center; padding: 24px; gap: 10px;
+    }
+    .standby-icon { font-size: 46px; filter: drop-shadow(0 6px 18px rgba(56,189,248,0.35)); }
+    .standby-title { font-size: 20px; font-weight: 700; }
+    .standby-sub { font-size: 13px; color: #94a3b8; max-width: 360px; line-height: 1.6; }
+
+    .danmaku-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+    .dm-item {
+      position: absolute; white-space: nowrap; font-size: 21px; font-weight: 700;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.88), 0 0 2px rgba(0,0,0,0.95);
+      will-change: transform; user-select: none;
+    }
+    .dm-top { left: 50%; transform: translateX(-50%); animation: fadeTop 3.6s linear forwards; }
+    @keyframes fadeTop { 0% { opacity: 0; } 8% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; } }
+
+    .gift-banner { position: absolute; left: 16px; bottom: 16px; z-index: 15; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+    .gift-toast {
+      background: linear-gradient(90deg, rgba(245,158,11,0.94), rgba(244,63,94,0.90));
+      color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 13.5px; font-weight: 700;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.4); animation: slideIn .25s ease-out;
+    }
+    @keyframes slideIn { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+    /* Quick Reactions + Composer */
+    .composer-wrap {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .quick-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .quick-pill {
+      padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text-2); font-size: 12px; cursor: pointer; transition: all .12s;
+    }
+    .quick-pill:hover { background: var(--surface-hover); color: var(--text); border-color: var(--brand); }
+    .composer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .color-dots { display: flex; align-items: center; gap: 5px; }
+    .cdot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+    .cdot.active { border-color: var(--brand); transform: scale(1.15); }
+    .input-box {
+      height: 36px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+      padding: 0 12px; color: var(--text); font-size: 13px; outline: none;
+    }
+    .input-box:focus { border-color: var(--brand); }
+    .user-input { width: 104px; }
+    .dm-input { flex: 1; min-width: 180px; }
+    .mode-select {
+      height: 36px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+      color: var(--text); font-size: 12px; padding: 0 8px; outline: none;
+    }
+
+    /* Right Pure Chat Panel */
+    .chat-panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    }
+    .chat-header {
+      height: 46px; flex-shrink: 0; background: var(--surface-2); border-bottom: 1px solid var(--border);
+      padding: 0 14px; display: flex; align-items: center; justify-content: space-between;
+      font-size: 13.5px; font-weight: 700;
+    }
+    .online-tag { font-size: 12px; font-weight: 600; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
+    .online-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+
+    .chat-list {
+      flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px;
+    }
+    .chat-list::-webkit-scrollbar { width: 6px; }
+    .chat-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+    .chat-row { line-height: 1.55; word-break: break-word; padding: 5px 8px; border-radius: 8px; }
+    .chat-row:hover { background: var(--surface-2); }
+    .chat-user { font-weight: 700; color: var(--brand); margin-right: 6px; }
+    .chat-sys { background: rgba(56, 189, 248, 0.11); color: var(--brand); font-size: 12.5px; }
+    .chat-err { background: rgba(244, 63, 94, 0.12); color: var(--red); font-size: 12.5px; }
+    .chat-gift { background: rgba(245, 158, 11, 0.15); color: var(--amber); font-weight: 600; }
+
+    .gift-bar {
+      padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface-2);
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px;
+    }
+    .gift-btn {
+      height: 34px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 12.5px; font-weight: 600;
+      cursor: pointer; transition: all .15s;
+    }
+    .gift-btn:hover { border-color: var(--amber); transform: translateY(-1px); }
+
+    @media (max-width: 920px) {
+      .main { grid-template-columns: 1fr; overflow-y: auto; padding: 10px; }
+      .chat-panel { height: 380px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="navbar">
+      <div class="nav-left">
+        <div class="brand">
+          <span class="brand-logo">⚡</span>
+          <span>PulseLive</span>
+        </div>
+        <div class="room-tabs">
+          <button class="room-tab active" data-room="1001">🔥 主直播间</button>
+          <button class="room-tab" data-room="1002">💻 代码研习社</button>
+          <button class="room-tab" data-room="1003">🎧 深夜音乐台</button>
+        </div>
+      </div>
+
+      <div class="nav-right">
+        <div class="theme-switcher" title="切换主题配色">
+          <button class="theme-btn" data-theme="dark"><span class="swatch" style="background:#0b0d13"></span>深黑</button>
+          <button class="theme-btn" data-theme="light"><span class="swatch" style="background:#ffffff"></span>浅白</button>
+          <button class="theme-btn" data-theme="sepia"><span class="swatch" style="background:#efe8d8"></span>暖纸</button>
+          <button class="theme-btn" data-theme="ocean"><span class="swatch" style="background:#0e1a30"></span>深海</button>
+        </div>
+        <a class="studio-link" href="/studio">🎙 主播后台</a>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="stage-col">
+        <div class="room-bar">
+          <div class="anchor-info">
+            <div class="avatar" id="roomAvatar">张</div>
+            <div>
+              <div class="room-title">
+                <span id="roomTitle">PulseNet 高并发网络引擎实战直播间</span>
+                <span class="live-pill" id="liveBadge">休息中</span>
+              </div>
+              <div class="room-meta">
+                <span>主播：<strong id="roomAnchor">张世洋 · Systems</strong></span>
+                <span>🔥 <strong id="roomOnline">0</strong> 人在线</span>
+              </div>
+            </div>
+          </div>
+          <div class="viewer-tools">
+            <button class="btn" id="dmToggleBtn" onclick="toggleDanmaku()">💬 弹幕: 开</button>
+            <button class="btn" onclick="toggleFullscreen()">⛶ 全屏</button>
+          </div>
+        </div>
+
+        <div class="video-stage" id="videoStage">
+          <div class="standby-screen" id="standbyScreen">
+            <div class="standby-icon">📺</div>
+            <div class="standby-title" id="standbyTitle">主播暂未开播 · 弹幕互动室已开放</div>
+            <div class="standby-sub">主播开启直播后画面将自动秒连显示；现在也可以先发彩色弹幕、送礼物聊天互动！</div>
+          </div>
+          <video id="stageVideo" controls autoplay playsinline></video>
+          <button id="unmuteBtn" class="btn primary" style="display:none;position:absolute;right:18px;bottom:18px;z-index:20;" onclick="unmuteVideo()">🔊 点击开启声音</button>
+          <div class="danmaku-layer" id="danmakuLayer"></div>
+          <div class="gift-banner" id="giftBanner"></div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="quick-bar">
+            <span style="font-size:11.5px;color:var(--text-3);">快捷互动：</span>
+            <button class="quick-pill" onclick="quickSend('666666 🔥')">666666 🔥</button>
+            <button class="quick-pill" onclick="quickSend('哈哈哈太秀了 😂')">哈哈哈太秀了</button>
+            <button class="quick-pill" onclick="quickSend('前排打卡占座！')">前排打卡</button>
+            <button class="quick-pill" onclick="quickSend('主播讲得太清晰了 👏')">太清晰了 👏</button>
+            <button class="quick-pill" onclick="quickSend('这波操作拉满 🚀')">操作拉满 🚀</button>
+          </div>
+          <div class="composer">
+            <input id="userInput" class="input-box user-input" value="" placeholder="你的昵称" />
+            <div class="color-dots">
+              <button class="cdot active" data-color="#ffffff" style="background:#ffffff" title="纯白"></button>
+              <button class="cdot" data-color="#38bdf8" style="background:#38bdf8" title="天蓝"></button>
+              <button class="cdot" data-color="#22c55e" style="background:#22c55e" title="翠绿"></button>
+              <button class="cdot" data-color="#f59e0b" style="background:#f59e0b" title="琥珀"></button>
+              <button class="cdot" data-color="#f43f5e" style="background:#f43f5e" title="霓虹红"></button>
+              <button class="cdot" data-color="#c084fc" style="background:#c084fc" title="紫罗兰"></button>
+            </div>
+            <select id="modeSelect" class="mode-select">
+              <option value="scroll">滚动</option>
+              <option value="top">顶部</option>
+            </select>
+            <input id="dmInput" class="input-box dm-input" placeholder="发条弹幕一起聊会儿吧..." />
+            <button class="btn primary" onclick="sendDanmaku()">发送 ↵</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="chat-panel">
+        <div class="chat-header">
+          <span>💬 实时聊天室</span>
+          <span class="online-tag"><span class="online-dot"></span><span id="wsState">已连接</span></span>
+        </div>
+        <div class="chat-list" id="chatList"></div>
+        <div class="gift-bar">
+          <button class="gift-btn" onclick="sendGift('🌹 鲜花')">🌹 送鲜花</button>
+          <button class="gift-btn" onclick="sendGift('⚡ 能量核心')">⚡ 能量核心</button>
+          <button class="gift-btn" onclick="sendGift('💎 星辰礼盒')">💎 星辰礼盒</button>
+          <button class="gift-btn" onclick="sendGift('🚀 超级火箭')">🚀 超级火箭</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (function initTheme() {
+      const saved = localStorage.getItem('pulselive_theme') || 'dark';
+      document.documentElement.dataset.theme = saved;
+      const sync = (t) => document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === t));
+      sync(saved);
+      document.querySelectorAll('.theme-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          document.documentElement.dataset.theme = b.dataset.theme;
+          localStorage.setItem('pulselive_theme', b.dataset.theme);
+          sync(b.dataset.theme);
+        });
+      });
+    })();
+
+    const savedNick = localStorage.getItem('pulselive_nick') || ('观众_' + Math.floor(1000 + Math.random() * 9000));
+    const userInput = document.getElementById('userInput');
+    userInput.value = savedNick;
+    userInput.addEventListener('change', () => {
+      localStorage.setItem('pulselive_nick', userInput.value.trim() || savedNick);
+      connectRoom(currentRoom);
+    });
+
+    const RTC_CONFIG = {
+      iceServers: [
+        { urls: 'stun:stun.cloudflare.com:3478' },
+        { urls: 'stun:stun.l.google.com:19302' }
+      ]
+    };
+
+    let currentRoom = '1001';
+    let myPeerId = '';
+    let selectedColor = '#ffffff';
+    let danmakuEnabled = true;
+    let ws = null;
+    let viewerPc = null;
+
+    // Server-Relay MSE Player State (1-to-N via PulseNet Binary WS)
+    let mediaSource = null;
+    let sourceBuffer = null;
+    let mediaQueue = [];
+    let mseObjectUrl = '';
+    let mseMime = '';
+
+    const chatList = document.getElementById('chatList');
+    const dmLayer = document.getElementById('danmakuLayer');
+    const giftBanner = document.getElementById('giftBanner');
+    const stageVideo = document.getElementById('stageVideo');
+    const standbyScreen = document.getElementById('standbyScreen');
+    const unmuteBtn = document.getElementById('unmuteBtn');
+    const liveBadge = document.getElementById('liveBadge');
+
+    function esc(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    document.querySelectorAll('.cdot').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.cdot').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedColor = btn.dataset.color;
+      });
+    });
+
+    document.querySelectorAll('.room-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.room === currentRoom) return;
+        document.querySelectorAll('.room-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        connectRoom(btn.dataset.room);
+      });
+    });
+
+    document.getElementById('dmInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendDanmaku();
+    });
+
+    function setLiveStatus(isLive) {
+      liveBadge.textContent = isLive ? 'LIVE 直播中' : '休息中';
+      liveBadge.classList.toggle('on', isLive);
+    }
+
+    function showRemoteVideo(stream) {
+      stageVideo.srcObject = stream;
+      stageVideo.muted = false;
+      stageVideo.style.display = 'block';
+      standbyScreen.style.display = 'none';
+      setLiveStatus(true);
+      const p = stageVideo.play();
+      if (p && p.catch) {
+        p.catch(() => {
+          stageVideo.muted = true;
+          unmuteBtn.style.display = 'inline-flex';
+          stageVideo.play().catch(() => {});
+        });
+      }
+    }
+
+    function unmuteVideo() {
+      stageVideo.muted = false;
+      stageVideo.play().catch(() => {});
+      unmuteBtn.style.display = 'none';
+    }
+
+    function cleanupMsePlayer() {
+      mediaQueue = [];
+      sourceBuffer = null;
+      if (mediaSource && mediaSource.readyState === 'open') {
+        try { mediaSource.endOfStream(); } catch (_) {}
+      }
+      mediaSource = null;
+      if (mseObjectUrl) {
+        URL.revokeObjectURL(mseObjectUrl);
+        mseObjectUrl = '';
+      }
+      mseMime = '';
+    }
+
+    function initMsePlayer(mime) {
+      cleanupMsePlayer();
+      const targetMime = (mime && window.MediaSource && MediaSource.isTypeSupported(mime))
+        ? mime
+        : 'video/webm; codecs="vp8,opus"';
+      if (!window.MediaSource || !MediaSource.isTypeSupported(targetMime)) {
+        appendChat('err', '当前浏览器不支持 MSE 直播流播放');
+        return;
+      }
+      mseMime = targetMime;
+      mediaSource = new MediaSource();
+      mseObjectUrl = URL.createObjectURL(mediaSource);
+      stageVideo.srcObject = null;
+      stageVideo.src = mseObjectUrl;
+      stageVideo.muted = false;
+      stageVideo.style.display = 'block';
+      standbyScreen.style.display = 'none';
+      setLiveStatus(true);
+
+      mediaSource.addEventListener('sourceopen', () => {
+        try {
+          sourceBuffer = mediaSource.addSourceBuffer(mseMime);
+          sourceBuffer.mode = 'sequence';
+          sourceBuffer.addEventListener('updateend', flushMseQueue);
+          flushMseQueue();
+          const p = stageVideo.play();
+          if (p && p.catch) {
+            p.catch(() => {
+              stageVideo.muted = true;
+              unmuteBtn.style.display = 'inline-flex';
+              stageVideo.play().catch(() => {});
+            });
+          }
+        } catch (e) {
+          console.error('MSE init error', e);
+        }
+      });
+    }
+
+    function flushMseQueue() {
+      if (!sourceBuffer || sourceBuffer.updating || !mediaQueue.length) return;
+      try {
+        sourceBuffer.appendBuffer(mediaQueue.shift());
+        // Auto catch-up if viewer drifts > 2.5s behind live edge
+        if (stageVideo.buffered.length > 0) {
+          const end = stageVideo.buffered.end(stageVideo.buffered.length - 1);
+          if (end - stageVideo.currentTime > 2.5) {
+            stageVideo.currentTime = Math.max(0, end - 0.35);
+          }
+        }
+      } catch (_) {
+        mediaQueue = [];
+      }
+    }
+
+    function cleanupViewerPc() {
+      if (viewerPc) { viewerPc.close(); viewerPc = null; }
+      cleanupMsePlayer();
+      stageVideo.srcObject = null;
+      stageVideo.src = '';
+      stageVideo.style.display = 'none';
+      unmuteBtn.style.display = 'none';
+      standbyScreen.style.display = 'flex';
+      setLiveStatus(false);
+    }
+
+    function connectRoom(roomId) {
+      cleanupViewerPc();
+      currentRoom = roomId;
+      if (ws) { try { ws.close(); } catch (_) {} }
+      chatList.innerHTML = '';
+      dmLayer.innerHTML = '';
+      document.getElementById('wsState').textContent = '连接中...';
+
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const user = encodeURIComponent(userInput.value.trim() || savedNick);
+      ws = new WebSocket(`${proto}//${location.host}/ws?room=${encodeURIComponent(roomId)}&user=${user}`);
+      ws.binaryType = 'arraybuffer';
+
+      ws.onopen = () => { document.getElementById('wsState').textContent = '在线'; };
+      ws.onclose = () => { document.getElementById('wsState').textContent = '已断开'; };
+      ws.onmessage = (ev) => {
+        if (ev.data instanceof ArrayBuffer) {
+          if (!mediaSource) initMsePlayer(mseMime);
+          if (mediaQueue.length > 40) mediaQueue.shift();
+          mediaQueue.push(ev.data);
+          flushMseQueue();
+          return;
+        }
+        try { handleWsMessage(JSON.parse(ev.data)); } catch (_) {}
+      };
+    }
+
+    function handleWsMessage(msg) {
+      if (msg.type === 'welcome') {
+        myPeerId = msg.peer_id || '';
+        if (msg.title) document.getElementById('roomTitle').textContent = msg.title;
+        if (msg.anchor) {
+          document.getElementById('roomAnchor').textContent = msg.anchor;
+          document.getElementById('roomAvatar').textContent = msg.anchor.slice(0, 1);
+        }
+        if (msg.online !== undefined) document.getElementById('roomOnline').textContent = msg.online;
+        appendChat('sys', `欢迎来到「${msg.title || ('直播间 #' + msg.room_id)}」！`);
+        (msg.history || []).forEach(h => {
+          if (h.type === 'danmaku') appendDanmakuChat(h);
+          else if (h.type === 'gift') appendGiftChat(h);
+        });
+        if (msg.stream_active) {
+          initMsePlayer(msg.stream_mime);
+        } else if (msg.broadcaster_id && msg.broadcaster_id !== myPeerId) {
+          ws.send(JSON.stringify({ type: 'rtc_watch' }));
+        }
+      } else if (msg.type === 'stream_started') {
+        appendChat('sys', `📺 主播「${msg.broadcaster_name || '主播'}」已开播，正在接入高清直播流...`);
+        initMsePlayer(msg.mime);
+      } else if (msg.type === 'stream_stopped') {
+        cleanupViewerPc();
+        appendChat('sys', '📺 主播已下播，欢迎继续聊天互动~');
+      } else if (msg.type === 'danmaku_batch') {
+        (msg.items || []).forEach(it => {
+          appendDanmakuChat(it);
+          if (danmakuEnabled) spawnFlyingDanmaku(it.text, it.color || '#ffffff', it.mode || 'scroll');
+        });
+      } else if (msg.type === 'rtc_live_started') {
+        appendChat('sys', `📺 主播「${msg.broadcaster_name || '主播'}」已开播，正在接入画面...`);
+        ws.send(JSON.stringify({ type: 'rtc_watch' }));
+      } else if (msg.type === 'rtc_live_stopped') {
+        cleanupViewerPc();
+        appendChat('sys', '📺 主播已下播，欢迎继续聊天互动~');
+      } else if (msg.type === 'rtc_offer') {
+        handleViewerOffer(msg.from_id, msg.sdp);
+      } else if (msg.type === 'rtc_ice') {
+        if (viewerPc && msg.candidate) {
+          viewerPc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+        }
+      } else if (msg.type === 'danmaku') {
+        appendDanmakuChat(msg);
+        if (danmakuEnabled) spawnFlyingDanmaku(msg.text, msg.color || '#ffffff', msg.mode || 'scroll');
+      } else if (msg.type === 'gift') {
+        appendGiftChat(msg);
+        showGiftToast(`${msg.user} 送出了 ${msg.gift} × ${msg.count}`);
+      } else if (msg.type === 'room_stats') {
+        document.getElementById('roomOnline').textContent = msg.online;
+      } else if (msg.type === 'system') {
+        appendChat('sys', '📢 ' + msg.text);
+      } else if (msg.type === 'error') {
+        appendChat('err', '⚠️ ' + (msg.reason || msg.code));
+      }
+    }
+
+    async function handleViewerOffer(broadcasterId, sdp) {
+      cleanupViewerPc();
+      const pc = new RTCPeerConnection(RTC_CONFIG);
+      viewerPc = pc;
+      pc.ontrack = (e) => { if (e.streams && e.streams[0]) showRemoteVideo(e.streams[0]); };
+      pc.onicecandidate = (e) => {
+        if (e.candidate && ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'rtc_ice', target_id: broadcasterId, candidate: e.candidate }));
+        }
+      };
+      await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'rtc_answer', target_id: broadcasterId, sdp: pc.localDescription }));
+      }
+    }
+
+    function appendChat(cls, text) {
+      const div = document.createElement('div');
+      div.className = 'chat-row chat-' + cls;
+      div.textContent = text;
+      chatList.appendChild(div);
+      while (chatList.children.length > 160) chatList.removeChild(chatList.firstChild);
+      chatList.scrollTop = chatList.scrollHeight;
+    }
+
+    function appendDanmakuChat(m) {
+      const div = document.createElement('div');
+      div.className = 'chat-row';
+      div.innerHTML = `<span class="chat-user">${esc(m.user)}:</span><span>${esc(m.text)}</span>`;
+      chatList.appendChild(div);
+      while (chatList.children.length > 160) chatList.removeChild(chatList.firstChild);
+      chatList.scrollTop = chatList.scrollHeight;
+    }
+
+    function appendGiftChat(m) {
+      const div = document.createElement('div');
+      div.className = 'chat-row chat-gift';
+      div.textContent = `🎁 ${m.user} 投喂了 ${m.gift} × ${m.count}`;
+      chatList.appendChild(div);
+      while (chatList.children.length > 160) chatList.removeChild(chatList.firstChild);
+      chatList.scrollTop = chatList.scrollHeight;
+    }
+
+    function spawnFlyingDanmaku(text, color, mode) {
+      if (dmLayer.children.length > 80) return;
+      const el = document.createElement('div');
+      el.className = 'dm-item' + (mode === 'top' ? ' dm-top' : '');
+      el.style.color = color;
+      el.textContent = text;
+      const h = dmLayer.clientHeight || 400;
+      const tracks = Math.max(4, Math.floor((h - 50) / 36));
+      el.style.top = (14 + Math.floor(Math.random() * tracks) * 36) + 'px';
+      dmLayer.appendChild(el);
+
+      if (mode === 'top') {
+        setTimeout(() => el.remove(), 3600);
+      } else {
+        const w = dmLayer.clientWidth || 800;
+        const dur = 5400 + Math.random() * 2000;
+        el.style.left = w + 'px';
+        const anim = el.animate(
+          [{ transform: 'translateX(0)' }, { transform: `translateX(-${w + 520}px)` }],
+          { duration: dur, easing: 'linear' }
+        );
+        anim.onfinish = () => el.remove();
+      }
+    }
+
+    function showGiftToast(text) {
+      const el = document.createElement('div');
+      el.className = 'gift-toast';
+      el.textContent = '✨ ' + text;
+      giftBanner.appendChild(el);
+      setTimeout(() => el.remove(), 3600);
+    }
+
+    function sendDanmaku() {
+      const input = document.getElementById('dmInput');
+      const text = input.value.trim();
+      if (!text || !ws || ws.readyState !== 1) return;
+      ws.send(JSON.stringify({
+        type: 'danmaku',
+        text,
+        color: selectedColor,
+        mode: document.getElementById('modeSelect').value
+      }));
+      input.value = '';
+    }
+
+    function quickSend(text) {
+      if (!ws || ws.readyState !== 1) return;
+      ws.send(JSON.stringify({ type: 'danmaku', text, color: selectedColor, mode: 'scroll' }));
+    }
+
+    function sendGift(gift) {
+      if (!ws || ws.readyState !== 1) return;
+      ws.send(JSON.stringify({ type: 'gift', gift, count: 1 }));
+    }
+
+    function toggleDanmaku() {
+      danmakuEnabled = !danmakuEnabled;
+      document.getElementById('dmToggleBtn').textContent = '💬 弹幕: ' + (danmakuEnabled ? '开' : '关');
+      if (!danmakuEnabled) dmLayer.innerHTML = '';
+    }
+
+    function toggleFullscreen() {
+      const el = document.getElementById('videoStage');
+      if (!document.fullscreenElement) el.requestFullscreen().catch(() => {});
+      else document.exitFullscreen().catch(() => {});
+    }
+
+    connectRoom('1001');
+    setInterval(() => {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping' }));
+    }, 25000);
+  </script>
+</body>
+</html>

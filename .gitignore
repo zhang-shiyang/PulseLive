@@ -1,0 +1,7 @@
+build/
+*.o
+*.log
+.vscode/
+.idea/
+*.swp
+.DS_Store
