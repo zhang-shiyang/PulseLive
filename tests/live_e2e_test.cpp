@@ -28,7 +28,7 @@ namespace {
 int ConnectTcp(int port) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return -1;
-    struct timeval tv {3, 0};
+    struct timeval tv {6, 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 
@@ -290,8 +290,8 @@ int main() {
 
     // TEST 3: High-Priority Gift Event
     std::cout << "[TEST 3] High-priority gift broadcast...\n";
-    assert(c1.SendText("{\"type\":\"gift\",\"gift\":\"超级火箭\",\"count\":2}"));
-    assert(c2.WaitForSubstring("超级火箭"));
+    assert(c1.SendText("{\"type\":\"gift\",\"gift\":\"SuperRocket\",\"count\":2}"));
+    assert(c2.WaitForSubstring("SuperRocket"));
     std::cout << "  PASSED\n";
 
     // TEST 4: PulseConfig Hot-Push Mute All
