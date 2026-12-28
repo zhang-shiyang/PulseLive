@@ -18,6 +18,7 @@
 #include "rpc/common/logger.hpp"
 #include "rpc/common/utils.hpp"
 #include "rpc/server/servers.hpp"
+#include "ws_http.hpp"
 
 namespace {
 
@@ -166,10 +167,16 @@ public:
         }
 
         std::string room_id = req["room_id"].isString() ? req["room_id"].asString() : "1001";
-        std::string user = req["user"].isString() ? req["user"].asString() : "匿名观众";
-        std::string text = req["text"].isString() ? req["text"].asString() : "";
+        if (!pulselive::IsValidRoomId(room_id)) room_id = "1001";
+        std::string user = pulselive::TruncateUtf8Safe(
+            req["user"].isString() ? req["user"].asString() : "匿名观众", 48);
+        if (user.empty()) user = "匿名观众";
+        std::string text = pulselive::TruncateUtf8Safe(
+            req["text"].isString() ? req["text"].asString() : "", 240);
         std::string color = req["color"].isString() ? req["color"].asString() : "#ffffff";
+        if (!pulselive::IsValidHexColor(color)) color = "#ffffff";
         std::string mode = req["mode"].isString() ? req["mode"].asString() : "scroll";
+        if (mode != "scroll" && mode != "top" && mode != "bottom") mode = "scroll";
         int64_t client_ts = req["client_ts"].isIntegral() ? req["client_ts"].asInt64() : 0;
 
         if (text.empty()) {
@@ -179,9 +186,6 @@ public:
             std::string out;
             rpc::JsonUtil::serialize(rsp, out);
             return out;
-        }
-        if (text.size() > 240) {
-            text.resize(240);
         }
 
         if (_mute_all.load()) {
@@ -259,8 +263,13 @@ public:
         }
 
         std::string room_id = req["room_id"].isString() ? req["room_id"].asString() : "1001";
-        std::string user = req["user"].isString() ? req["user"].asString() : "匿名观众";
-        std::string gift_name = req["gift"].isString() ? req["gift"].asString() : "超级火箭";
+        if (!pulselive::IsValidRoomId(room_id)) room_id = "1001";
+        std::string user = pulselive::TruncateUtf8Safe(
+            req["user"].isString() ? req["user"].asString() : "匿名观众", 48);
+        if (user.empty()) user = "匿名观众";
+        std::string gift_name = pulselive::TruncateUtf8Safe(
+            req["gift"].isString() ? req["gift"].asString() : "超级火箭", 48);
+        if (gift_name.empty()) gift_name = "超级火箭";
         int count = req["count"].isIntegral() ? std::max(1, std::min(99, req["count"].asInt())) : 1;
 
         Json::Value event(Json::objectValue);
@@ -318,6 +327,9 @@ private:
     RoomState &getOrCreateRoomLocked(const std::string &room_id) {
         auto it = _rooms.find(room_id);
         if (it != _rooms.end()) return it->second;
+        if (!pulselive::IsValidRoomId(room_id) || _rooms.size() >= 128) {
+            return _rooms["1001"];
+        }
         RoomState r;
         r.id = room_id;
         r.title = "PulseLive 直播间 #" + room_id;

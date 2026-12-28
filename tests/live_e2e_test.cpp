@@ -261,6 +261,7 @@ int main() {
     WaitPortReady(kRoom1Port);
     WaitPortReady(kRoom2Port);
 
+    setenv("PULSELIVE_ADMIN_KEY", "e2e_secret_key_2026", 1);
     pids.push_back(SpawnProcess({"./build/live_gateway", std::to_string(kGwPort), "127.0.0.1",
                                  std::to_string(kRegPort), "127.0.0.1", std::to_string(kBrokerPort),
                                  "./web", "2", "32"}));
@@ -332,8 +333,13 @@ int main() {
 
     // TEST 6: Server-Side Single-Uplink Binary Media Relay + Late-Joiner Init Segment Cache
     std::cout << "[TEST 6] Server-side single-uplink binary media relay + late-joiner init cache...\n";
+    WsClient bad_admin;
+    CHECK(bad_admin.Connect(kGwPort, "1001", "Intruder", "&role=admin&key=pulsenet2026"));
+    CHECK(bad_admin.WaitForSubstring("\"is_admin\":false"));
+    bad_admin.Close();
+
     WsClient admin;
-    CHECK(admin.Connect(kGwPort, "1001", "Anchor", "&role=admin&key=pulsenet2026"));
+    CHECK(admin.Connect(kGwPort, "1001", "Anchor", "&role=admin&key=e2e_secret_key_2026"));
     CHECK(admin.WaitForSubstring("\"is_admin\":true"));
     CHECK(admin.SendText("{\"type\":\"stream_start\",\"mime\":\"video/webm; codecs=\\\"vp8,opus\\\"\"}"));
     CHECK(c2.WaitForSubstring("stream_started"));
@@ -355,6 +361,58 @@ int main() {
     CHECK(late_viewer.RecvBinary(late_live) && late_live == live_chunk);
     late_viewer.Close();
     admin.Close();
+    std::cout << "  PASSED\n";
+
+    // TEST 7: Security & Protocol Hardening Regressions (JSON injection, UTF-8 truncation, RFC 6455 masking, HTTP header cap)
+    std::cout << "[TEST 7] Security & RFC 6455 hardening regressions...\n";
+    // 7a. Invalid room_id with JSON injection chars must be rejected with 400
+    {
+        WsClient evil;
+        CHECK(!evil.Connect(kGwPort, "1001%22%2C%22hack%22%3A1", "Evil"));
+    }
+    // 7b. >240B Chinese UTF-8 danmaku must truncate cleanly on UTF-8 boundary (never corrupt UTF-8)
+    {
+        std::string long_zh = "zh_utf8_";
+        for (int i = 0; i < 100; ++i) long_zh += "弹幕";  // >600 bytes UTF-8
+        CHECK(c1.SendText("{\"type\":\"danmaku\",\"text\":\"" + long_zh + "\"}"));
+        std::string got_zh;
+        CHECK(c2.WaitForSubstring("zh_utf8_", &got_zh));
+        Json::Value parsed;
+        CHECK(rpc::JsonUtil::unserialize(got_zh, parsed));
+        // Verify truncated text is strictly valid UTF-8 and <= 240 bytes
+        std::string extracted;
+        if (parsed["type"].asString() == "danmaku_batch" && parsed["items"].isArray() && !parsed["items"].empty()) {
+            extracted = parsed["items"][0]["text"].asString();
+        } else {
+            extracted = parsed["text"].asString();
+        }
+        CHECK(extracted.size() <= 240 && extracted.size() >= 234);
+        CHECK(TruncateUtf8Safe(extracted, 240) == extracted);
+    }
+    // 7c. Oversized HTTP header (>32KB with CRLFCRLF) must return 400 Bad Request
+    {
+        int fd = ConnectTcp(kGwPort);
+        CHECK(fd >= 0);
+        std::string big_req = "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Pad: " +
+                              std::string(34000, 'A') + "\r\n\r\n";
+        SendAll(fd, big_req);
+        char buf[1024];
+        ssize_t n = recv(fd, buf, sizeof(buf) - 1, 0);
+        CHECK(n > 0);
+        buf[n] = '\0';
+        CHECK(std::string(buf).find("400 Bad Request") != std::string::npos);
+        close(fd);
+    }
+    // 7d. Unmasked client WebSocket frame must be rejected by server (RFC 6455 §5.1)
+    {
+        WsClient unmasked_cli;
+        CHECK(unmasked_cli.Connect(kGwPort, "1001", "Unmasked"));
+        CHECK(unmasked_cli.WaitForSubstring("\"type\":\"welcome\""));
+        std::string bad_frame = EncodeWsServerFrame("{\"type\":\"ping\"}", WsOpcode::Text);
+        SendAll(unmasked_cli.fd, bad_frame);
+        // Server must close connection instead of replying with pong
+        CHECK(!unmasked_cli.WaitForSubstring("\"type\":\"pong\""));
+    }
     std::cout << "  PASSED\n";
 
     c1.Close();

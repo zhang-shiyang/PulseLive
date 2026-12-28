@@ -297,8 +297,7 @@
       });
     })();
 
-    const isLocal = ['127.0.0.1', 'localhost'].includes(location.hostname);
-    let adminKey = sessionStorage.getItem('pulselive_admin_key') || (isLocal ? 'pulsenet2026' : '');
+    let adminKey = sessionStorage.getItem('pulselive_admin_key') || '';
     document.getElementById('adminKeyInput').value = adminKey;
     document.getElementById('adminKeyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') enterStudio(); });
 

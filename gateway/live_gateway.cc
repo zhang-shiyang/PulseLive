@@ -4,9 +4,11 @@
 #include <csignal>
 #include <cstdlib>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -41,6 +43,21 @@ std::string ReadFileAll(const std::string &path) {
     return oss.str();
 }
 
+std::string ResolveAdminKey() {
+    const char *env_key = std::getenv("PULSELIVE_ADMIN_KEY");
+    if (env_key && env_key[0] != '\0') {
+        return std::string(env_key);
+    }
+    std::random_device rd;
+    std::mt19937_64 gen(rd());
+    std::uniform_int_distribution<uint64_t> dist;
+    std::ostringstream oss;
+    oss << std::hex << std::setw(16) << std::setfill('0') << dist(gen);
+    return oss.str();
+}
+
+static constexpr size_t kMaxActiveRooms = 128;
+
 struct SessionContext {
     bool is_ws = false;
     bool is_admin = false;
@@ -65,7 +82,7 @@ public:
                 const std::string &web_dir, int io_threads, size_t high_water_mark)
         : _port(port),
           _web_dir(web_dir),
-          _admin_key(std::getenv("PULSELIVE_ADMIN_KEY") ? std::getenv("PULSELIVE_ADMIN_KEY") : "pulsenet2026"),
+          _admin_key(ResolveAdminKey()),
           _server(port),
           _rpc_client(true, reg_ip, reg_port, rpc::client::LoadBalanceStrategy::CONSISTENT_HASH),
           _rpc_pool(8, 4096),
@@ -92,6 +109,8 @@ public:
         _server.SetHighWaterMarkCallback(
             [this](const ConnectionPtr &conn, size_t) { onHighWaterMark(conn); },
             high_water_mark);
+        // Hard send-buffer ceiling (8MB) to disconnect malicious slow-readers / ping floods
+        _server.SetMaxSendBufferSize(8u * 1024u * 1024u);
         _server.SetWriteCompleteCallback(
             [this](const ConnectionPtr &conn) { onWriteComplete(conn); });
         _server.SetConnectedCallback([this](const ConnectionPtr &conn) { onConnected(conn); });
@@ -112,6 +131,10 @@ public:
     void Start() {
         ILOG("PulseLive Gateway (100%% PulseNet) listening on http://127.0.0.1:%d (WS: /ws, Metrics: /metrics)",
              _port);
+        if (!std::getenv("PULSELIVE_ADMIN_KEY")) {
+            ILOG("PulseLive generated ephemeral Studio Admin Key: %s (set PULSELIVE_ADMIN_KEY to override)",
+                 _admin_key.c_str());
+        }
         _server.Start();
     }
 
@@ -280,6 +303,13 @@ private:
             if (it != _room_sessions.end()) {
                 it->second.erase(cid);
                 remaining = it->second.size();
+                if (remaining == 0) {
+                    _room_sessions.erase(it);
+                }
+            }
+            if (remaining == 0) {
+                std::lock_guard<std::mutex> blk(_batch_mu);
+                _pending_danmaku.erase(room_id);
             }
             auto bit = _room_broadcaster.find(room_id);
             if (bit != _room_broadcaster.end()) {
@@ -334,6 +364,7 @@ private:
             int rc = ParseHttpRequest(buf->ReadPosition(), buf->ReadableSize(), req, consumed);
             if (rc == 0) return;  // Wait for complete HTTP headers/body
             if (rc < 0) {
+                buf->Clear();
                 conn->Send(BuildHttpResponse(400, "Bad Request", "text/plain", "Bad HTTP Request"));
                 conn->Shutdown();
                 return;
@@ -343,13 +374,14 @@ private:
             return;
         }
 
-        // WebSocket frame loop
+        // WebSocket frame loop (enforce RFC 6455 client masking & control frame limits)
         while (buf->ReadableSize() > 0) {
             WsFrame frame;
             size_t consumed = 0;
-            int rc = DecodeWsFrame(buf->ReadPosition(), buf->ReadableSize(), frame, consumed);
+            int rc = DecodeWsFrame(buf->ReadPosition(), buf->ReadableSize(), frame, consumed, true);
             if (rc == 0) break;
             if (rc < 0) {
+                buf->Clear();
                 conn->Send(EncodeWsServerFrame("", WsOpcode::Close));
                 conn->Shutdown();
                 return;
@@ -357,7 +389,9 @@ private:
             buf->MoveReadOffset(consumed);
 
             if (frame.opcode == WsOpcode::Ping) {
-                conn->Send(EncodeWsServerFrame(frame.payload, WsOpcode::Pong));
+                if (!ctx->congested.load(std::memory_order_relaxed)) {
+                    conn->Send(EncodeWsServerFrame(frame.payload, WsOpcode::Pong));
+                }
             } else if (frame.opcode == WsOpcode::Close) {
                 conn->Send(EncodeWsServerFrame("", WsOpcode::Close));
                 conn->Shutdown();
@@ -385,13 +419,29 @@ private:
             }
             std::string room_id = req.QueryParam("room");
             if (room_id.empty()) room_id = "1001";
-            std::string user = req.QueryParam("user");
+            if (!IsValidRoomId(room_id)) {
+                conn->Send(BuildHttpResponse(400, "Bad Request", "text/plain", "Invalid room_id"));
+                conn->Shutdown();
+                return;
+            }
+            std::string user = TruncateUtf8Safe(req.QueryParam("user"), 48);
             if (user.empty()) user = "观众_" + std::to_string(conn->Id() % 10000);
             std::string role = req.QueryParam("role");
             std::string key = req.QueryParam("key");
 
+            {
+                std::lock_guard<std::mutex> lk(_rooms_mu);
+                if (_room_sessions.find(room_id) == _room_sessions.end() &&
+                    _room_sessions.size() >= kMaxActiveRooms) {
+                    conn->Send(BuildHttpResponse(503, "Service Unavailable", "text/plain",
+                                                 "Max active rooms limit reached"));
+                    conn->Shutdown();
+                    return;
+                }
+            }
+
             ctx->is_ws = true;
-            ctx->is_admin = (role == "admin" && key == _admin_key);
+            ctx->is_admin = (role == "admin" && ConstantTimeEquals(key, _admin_key));
             ctx->room_id = room_id;
             ctx->user_name = user;
             conn->Send(BuildWsHandshakeResponse(ws_key));
@@ -613,12 +663,14 @@ private:
         std::string type = msg["type"].isString() ? msg["type"].asString() : "";
 
         if (type == "ping") {
-            Json::Value pong(Json::objectValue);
-            pong["type"] = "pong";
-            pong["ts"] = static_cast<Json::Int64>(NowMs());
-            std::string s;
-            rpc::JsonUtil::serialize(pong, s);
-            conn->Send(EncodeWsServerFrame(s));
+            if (!ctx->congested.load(std::memory_order_relaxed)) {
+                Json::Value pong(Json::objectValue);
+                pong["type"] = "pong";
+                pong["ts"] = static_cast<Json::Int64>(NowMs());
+                std::string s;
+                rpc::JsonUtil::serialize(pong, s);
+                conn->Send(EncodeWsServerFrame(s));
+            }
             return;
         }
 

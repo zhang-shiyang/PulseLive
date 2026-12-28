@@ -70,6 +70,84 @@ struct HttpRequest {
     }
 };
 
+// Validate room_id against strict safe charset [a-zA-Z0-9_-]{1,32} to prevent JSON injection
+inline bool IsValidRoomId(const std::string &room_id) {
+    if (room_id.empty() || room_id.size() > 32) return false;
+    for (unsigned char c : room_id) {
+        if (!std::isalnum(c) && c != '_' && c != '-') return false;
+    }
+    return true;
+}
+
+// Validate CSS hex color (#RRGGBB)
+inline bool IsValidHexColor(const std::string &color) {
+    if (color.size() != 7 || color[0] != '#') return false;
+    for (size_t i = 1; i < 7; ++i) {
+        if (!std::isxdigit(static_cast<unsigned char>(color[i]))) return false;
+    }
+    return true;
+}
+
+// Constant-time string equality check (avoids timing side-channel on admin keys)
+inline bool ConstantTimeEquals(const std::string &a, const std::string &b) {
+    if (a.size() != b.size()) return false;
+    unsigned char diff = 0;
+    for (size_t i = 0; i < a.size(); ++i) {
+        diff |= static_cast<unsigned char>(a[i]) ^ static_cast<unsigned char>(b[i]);
+    }
+    return diff == 0;
+}
+
+// UTF-8 safe truncation & sanitization: never splits multi-byte codepoints and drops invalid UTF-8
+// bytes so WebSocket Text frames never trigger browser 1007 Invalid UTF-8 disconnects (RFC 6455 §8.1).
+inline std::string TruncateUtf8Safe(const std::string &s, size_t max_bytes) {
+    std::string out;
+    out.reserve(std::min(s.size(), max_bytes));
+    size_t i = 0;
+    const size_t n = s.size();
+    while (i < n && out.size() < max_bytes) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        size_t char_len = 0;
+        if (c <= 0x7F) {
+            char_len = 1;
+        } else if ((c & 0xE0) == 0xC0 && c >= 0xC2) {
+            char_len = 2;
+        } else if ((c & 0xF0) == 0xE0) {
+            char_len = 3;
+        } else if ((c & 0xF8) == 0xF0 && c <= 0xF4) {
+            char_len = 4;
+        } else {
+            ++i;
+            continue;
+        }
+        if (i + char_len > n) break;
+        bool valid = true;
+        for (size_t j = 1; j < char_len; ++j) {
+            if ((static_cast<unsigned char>(s[i + j]) & 0xC0) != 0x80) {
+                valid = false;
+                break;
+            }
+        }
+        if (valid && char_len == 3) {
+            unsigned char b1 = static_cast<unsigned char>(s[i + 1]);
+            // Reject overlong 3-byte sequences and UTF-16 surrogates (U+D800..U+DFFF)
+            if ((c == 0xE0 && b1 < 0xA0) || (c == 0xED && b1 >= 0xA0)) valid = false;
+        } else if (valid && char_len == 4) {
+            unsigned char b1 = static_cast<unsigned char>(s[i + 1]);
+            // Reject overlong 4-byte sequences and codepoints > U+10FFFF
+            if ((c == 0xF0 && b1 < 0x90) || (c == 0xF4 && b1 >= 0x90)) valid = false;
+        }
+        if (!valid) {
+            ++i;
+            continue;
+        }
+        if (out.size() + char_len > max_bytes) break;
+        out.append(s, i, char_len);
+        i += char_len;
+    }
+    return out;
+}
+
 // Returns: 1 = parsed (consumed bytes set), 0 = need more data, -1 = invalid HTTP request
 inline int ParseHttpRequest(const char *data, size_t len, HttpRequest &req, size_t &consumed) {
     const char *end_hdr = nullptr;
@@ -84,6 +162,9 @@ inline int ParseHttpRequest(const char *data, size_t len, HttpRequest &req, size
     }
 
     size_t hdr_len = static_cast<size_t>(end_hdr - data);
+    if (hdr_len > 32768) {
+        return -1;
+    }
     std::string header_block(data, hdr_len);
     std::istringstream iss(header_block);
     std::string req_line;
@@ -232,7 +313,8 @@ inline std::string EncodeWsClientFrame(const std::string &payload, WsOpcode op =
 }
 
 // Returns: 1 = decoded frame, 0 = need more bytes, -1 = protocol error / frame too large
-inline int DecodeWsFrame(const char *data, size_t len, WsFrame &out, size_t &consumed) {
+inline int DecodeWsFrame(const char *data, size_t len, WsFrame &out, size_t &consumed,
+                         bool require_masked = false) {
     if (len < 2) return 0;
     const uint8_t b0 = static_cast<uint8_t>(data[0]);
     const uint8_t b1 = static_cast<uint8_t>(data[1]);
@@ -241,6 +323,16 @@ inline int DecodeWsFrame(const char *data, size_t len, WsFrame &out, size_t &con
     bool masked = (b1 & 0x80) != 0;
     uint64_t payload_len = b1 & 0x7F;
     size_t pos = 2;
+
+    // RFC 6455 §5.1: Client-to-server frames MUST be masked
+    if (require_masked && !masked) return -1;
+
+    // Reject unreassembled fragmented frames cleanly
+    if (!out.fin || out.opcode == WsOpcode::Continuation) return -1;
+
+    // RFC 6455 §5.5: Control frames (opcode >= 0x8) MUST NOT have payload > 125 bytes
+    bool is_control = (static_cast<uint8_t>(out.opcode) & 0x08) != 0;
+    if (is_control && payload_len > 125) return -1;
 
     if (payload_len == 126) {
         if (len < pos + 2) return 0;
